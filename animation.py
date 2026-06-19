@@ -73,7 +73,7 @@ J_rest = vertices2joints(J_regressor, v_shaped)
 # ===========================================================================
 # Render helper
 # ===========================================================================
-def render_animation_frame(vertices, joints, faces, parents, title='', elev=10, azim=-55):
+def render_animation_frame(vertices, joints, faces, parents, title='', elev=25, azim=-55):
     """Render a single frame and return the image as numpy array."""
     verts_np = vertices.detach().cpu().numpy()
     if verts_np.ndim == 3:

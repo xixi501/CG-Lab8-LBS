@@ -276,7 +276,7 @@ fig = plt.figure(figsize=(10, 8))
 ax = fig.add_subplot(111, projection='3d')
 face_cmap = vertex_colors_from_weights(v_template, faces, joint_weights, cmap=plt.cm.hot)
 render_mesh_3d(ax, v_template, faces, face_colors=face_cmap, alpha=0.95)
-setup_3d_axes(ax, v_template, elev=10, azim=-55,
+setup_3d_axes(ax, v_template, elev=25, azim=-55,
               title=f'(a) Template Mesh + Weights — Joint {joint_idx} (Left Shoulder)')
 # Add colorbar
 sm = plt.cm.ScalarMappable(cmap=plt.cm.hot,
@@ -293,7 +293,7 @@ fig = plt.figure(figsize=(10, 8))
 ax = fig.add_subplot(111, projection='3d')
 dom_colors = dominant_joint_face_colors(v_template, faces, lbs_weights)
 render_mesh_3d(ax, v_template, faces, face_colors=dom_colors, alpha=1.0)
-setup_3d_axes(ax, v_template, elev=10, azim=-55,
+setup_3d_axes(ax, v_template, elev=25, azim=-55,
               title='All Joint Dominant Weight Distribution')
 plt.tight_layout()
 plt.savefig(os.path.join(OUTPUT_DIR, 'all_joint_weights.png'), dpi=150)
@@ -318,7 +318,7 @@ ax = fig.add_subplot(111, projection='3d')
 render_mesh_3d(ax, v_shaped, faces, face_colors=[0.85, 0.75, 0.65], alpha=0.85)
 render_joints_3d(ax, J, color='red', s=30, label='Joints')
 render_bones_3d(ax, J, parents, color='darkred', linewidth=2)
-setup_3d_axes(ax, v_shaped, elev=10, azim=-55,
+setup_3d_axes(ax, v_shaped, elev=25, azim=-55,
               title='(b) Shape Correction + Joint Regression\n'
                     f'β = {BETAS_VAL[0,:3].tolist()}...  (taller, broader)')
 ax.legend(loc='upper right', fontsize=7)
@@ -351,7 +351,7 @@ fig = plt.figure(figsize=(10, 8))
 ax = fig.add_subplot(111, projection='3d')
 offset_colors = vertex_colors_from_magnitude(v_posed, pose_offsets, faces, cmap=plt.cm.plasma)
 render_mesh_3d(ax, v_posed, faces, face_colors=offset_colors, alpha=0.95)
-setup_3d_axes(ax, v_posed, elev=10, azim=-55,
+setup_3d_axes(ax, v_posed, elev=25, azim=-55,
               title='(c) Pose Offsets B_P(θ) — Colour = ||offset||\n'
                     'Right arm lifted, elbow bent — corrections near shoulder/elbow')
 
@@ -389,7 +389,7 @@ ax = fig.add_subplot(111, projection='3d')
 render_mesh_3d(ax, verts, faces, face_colors=[0.75, 0.65, 0.55], alpha=0.9)
 render_joints_3d(ax, J_transformed, color='red', s=25, label='J_transformed')
 render_bones_3d(ax, J_transformed, parents, color='darkgreen', linewidth=2)
-setup_3d_axes(ax, verts, elev=10, azim=-55,
+setup_3d_axes(ax, verts, elev=25, azim=-55,
               title='(d) Final LBS Result — Vertices skinned to skeleton')
 ax.legend(loc='upper right', fontsize=7)
 plt.tight_layout()
@@ -412,7 +412,7 @@ axes = axes.flatten()
 ax = axes[0]
 fc = vertex_colors_from_weights(v_template, faces, lbs_weights[:, 13], cmap=plt.cm.hot)
 render_mesh_3d(ax, v_template, faces, face_colors=fc, alpha=0.9)
-setup_3d_axes(ax, v_template, elev=10, azim=-55,
+setup_3d_axes(ax, v_template, elev=25, azim=-55,
               title='(a) Template + Weights (Joint 13)')
 
 # (b) Shape + Joints
@@ -420,14 +420,14 @@ ax = axes[1]
 render_mesh_3d(ax, v_shaped, faces, face_colors=[0.85, 0.75, 0.65], alpha=0.85)
 render_joints_3d(ax, J, color='red', s=20)
 render_bones_3d(ax, J, parents, color='darkred', linewidth=1.5)
-setup_3d_axes(ax, v_shaped, elev=10, azim=-55,
+setup_3d_axes(ax, v_shaped, elev=25, azim=-55,
               title='(b) Shape + Joints')
 
 # (c) Pose offsets
 ax = axes[2]
 oc = vertex_colors_from_magnitude(v_posed, pose_offsets, faces, cmap=plt.cm.plasma)
 render_mesh_3d(ax, v_posed, faces, face_colors=oc, alpha=0.9)
-setup_3d_axes(ax, v_posed, elev=10, azim=-55,
+setup_3d_axes(ax, v_posed, elev=25, azim=-55,
               title='(c) Pose Offsets')
 
 # (d) Final LBS
@@ -435,7 +435,7 @@ ax = axes[3]
 render_mesh_3d(ax, verts, faces, face_colors=[0.75, 0.65, 0.55], alpha=0.9)
 render_joints_3d(ax, J_transformed, color='red', s=20)
 render_bones_3d(ax, J_transformed, parents, color='darkgreen', linewidth=1.5)
-setup_3d_axes(ax, verts, elev=10, azim=-55,
+setup_3d_axes(ax, verts, elev=25, azim=-55,
               title='(d) Final Skinned Mesh')
 
 plt.suptitle('LBS Pipeline — Four Stages', fontsize=14, fontweight='bold', y=1.02)
