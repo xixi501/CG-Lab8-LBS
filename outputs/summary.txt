@@ -1,0 +1,33 @@
+SMPL Model (Neutral) — Basic Information
+  Vertices:  6890
+  Faces:     13776
+  Joints:    23 (24 weight groups including root)
+  Betas dim: 10
+  Template mesh shape: torch.Size([6890, 3])
+  LBS weights shape:   torch.Size([6890, 24])
+  Shape dirs shape:    torch.Size([6890, 3, 10])
+  Pose dirs shape:     torch.Size([207, 20670])
+  Joint regressor:     torch.Size([24, 6890])
+  Kinematic parents:   [-1, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 12, 13, 14, 16, 17, 18, 19, 20, 21]
+
+
+==================================================
+Task 7: Verification Results
+==================================================
+  Parameters:
+    betas[:3] = [0.800000011920929, -0.4000000059604645, 0.30000001192092896]
+    global_orient = [0.0, 0.30000001192092896, 0.0]
+    body_pose (right arm) = shoulder:1.05, elbow:1.26
+
+  Vertex-level error:
+    Mean Absolute Error  (MAE):  0.00000000
+    Max Absolute Error   (MaxAE): 0.00000000
+
+  Joint-level error:
+    Mean Absolute Error  (MAE):  0.00000000
+    Max Absolute Error   (MaxAE): 0.00000000
+
+  v_shaped max difference:  0.00000000
+
+  [OK] MAE ~ 0 within floating-point precision — hand-written LBS
+    implementation is consistent with the official smplx forward pass.

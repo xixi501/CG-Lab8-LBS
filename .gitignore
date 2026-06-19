@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+*.log
+data/smpl/SMPL_NEUTRAL.pkl
