@@ -99,9 +99,36 @@ GLOBAL_ORIENT_VAL = torch.tensor([[0.0, 0.3, 0.0]], dtype=torch.float32)
 # ===========================================================================
 # Visualization utilities
 # ===========================================================================
+def compute_face_normals(vertices, faces):
+    """Compute face normals for shading."""
+    v = vertices if isinstance(vertices, np.ndarray) else vertices.detach().cpu().numpy()
+    if v.ndim == 3:
+        v = v[0]
+    f = faces if isinstance(faces, np.ndarray) else faces.detach().cpu().numpy()
+    tris = v[f]  # [F, 3, 3]
+    e1 = tris[:, 1] - tris[:, 0]
+    e2 = tris[:, 2] - tris[:, 0]
+    normals = np.cross(e1, e2)
+    length = np.linalg.norm(normals, axis=1, keepdims=True)
+    length[length < 1e-10] = 1e-10
+    return normals / length
+
+
+def shade_colors(face_colors, face_normals, light_dir=np.array([0.4, 0.6, 0.7]),
+                 ambient=0.35, diffuse=0.65):
+    """Apply Lambertian diffuse shading to face colors."""
+    light = light_dir / np.linalg.norm(light_dir)
+    # dot product of each face normal with light direction
+    nl = np.clip(np.dot(face_normals, light), 0.0, 1.0)
+    shade = ambient + diffuse * nl  # [F]
+    shaded = face_colors.copy()
+    shaded[:, :3] = shaded[:, :3] * shade[:, np.newaxis]
+    return shaded
+
+
 def render_mesh_3d(ax, vertices, faces, face_colors=None, edge_colors=None,
-                   alpha=1.0, linewidth=0.0):
-    """Render a 3D triangle mesh on a matplotlib Axes3D."""
+                   alpha=1.0, linewidth=0.0, shade=True):
+    """Render a 3D triangle mesh on a matplotlib Axes3D with diffuse shading."""
     verts_np = vertices.detach().cpu().numpy() if isinstance(vertices, torch.Tensor) else vertices
     faces_np = faces.detach().cpu().numpy() if isinstance(faces, torch.Tensor) else faces
 
@@ -112,12 +139,22 @@ def render_mesh_3d(ax, vertices, faces, face_colors=None, edge_colors=None,
     tris = verts_np[faces_np]
     mesh = Poly3DCollection(tris, alpha=alpha, linewidth=linewidth)
 
+    # Default base color: light skin tone
+    base_color = np.array([0.92, 0.78, 0.65, 1.0])
+
     if face_colors is not None:
         if isinstance(face_colors, torch.Tensor):
             face_colors = face_colors.detach().cpu().numpy()
-        mesh.set_facecolor(face_colors)
     else:
-        mesh.set_facecolor([0.7, 0.7, 1.0])
+        # Use default base color for all faces
+        face_colors = np.tile(base_color, (len(faces_np), 1))
+
+    # Apply diffuse shading if requested
+    if shade:
+        fn = compute_face_normals(verts_np, faces_np)
+        face_colors = shade_colors(face_colors, fn)
+
+    mesh.set_facecolor(face_colors)
 
     if edge_colors is not None:
         mesh.set_edgecolor(edge_colors)
@@ -128,16 +165,17 @@ def render_mesh_3d(ax, vertices, faces, face_colors=None, edge_colors=None,
     return mesh
 
 
-def render_joints_3d(ax, joints, color='red', s=20, label=None):
+def render_joints_3d(ax, joints, color='#e74c3c', s=40, label=None, edgecolor='#333333'):
     """Render joints as 3D scatter points."""
     j_np = joints.detach().cpu().numpy() if isinstance(joints, torch.Tensor) else joints
     if j_np.ndim >= 3:
         j_np = j_np.reshape(-1, 3)  # flatten batch dims → J x 3
     ax.scatter(j_np[:, 0], j_np[:, 1], j_np[:, 2],
-               c=color, s=s, marker='o', label=label, zorder=5)
+               c=color, s=s, marker='o', label=label, zorder=10,
+               edgecolors=edgecolor, linewidth=0.5)
 
 
-def render_bones_3d(ax, joints, parents, color='green', linewidth=2):
+def render_bones_3d(ax, joints, parents, color='#2c3e50', linewidth=2.5):
     """Draw bone lines connecting parent-child joint pairs."""
     j_np = joints.detach().cpu().numpy() if isinstance(joints, torch.Tensor) else joints
     if j_np.ndim >= 3:
@@ -149,10 +187,10 @@ def render_bones_3d(ax, joints, parents, color='green', linewidth=2):
             ax.plot([j_np[p, 0], j_np[j, 0]],
                     [j_np[p, 1], j_np[j, 1]],
                     [j_np[p, 2], j_np[j, 2]],
-                    color=color, linewidth=linewidth, zorder=3)
+                    color=color, linewidth=linewidth, zorder=3, solid_capstyle='round')
 
 
-def setup_3d_axes(ax, vertices, elev=15, azim=-60, title=''):
+def setup_3d_axes(ax, vertices, elev=15, azim=-60, title='', hide_axes=True):
     """Configure the 3D axes with consistent view and limits."""
     v = vertices.detach().cpu().numpy() if isinstance(vertices, torch.Tensor) else vertices
     if v.ndim == 3:
@@ -165,12 +203,14 @@ def setup_3d_axes(ax, vertices, elev=15, azim=-60, title=''):
     ax.set_xlim(mid[0] - span, mid[0] + span)
     ax.set_ylim(mid[1] - span, mid[1] + span)
     ax.set_zlim(mid[2] - span, mid[2] + span)
-    ax.set_xlabel('X')
-    ax.set_ylabel('Y')
-    ax.set_zlabel('Z')
+    if hide_axes:
+        ax.set_axis_off()
+    else:
+        ax.set_xlabel('X')
+        ax.set_ylabel('Y')
+        ax.set_zlabel('Z')
     ax.view_init(elev=elev, azim=azim)
     ax.set_title(title, fontsize=10)
-    # Make axes equal-ish
     ax.set_box_aspect([1, 1, 1])
 
 
@@ -272,31 +312,35 @@ print("=" * 60)
 joint_idx = 13  # Left shoulder / collar bone
 joint_weights = lbs_weights[:, joint_idx]  # [6890]
 
-fig = plt.figure(figsize=(10, 8))
+fig = plt.figure(figsize=(10, 8), facecolor='white')
 ax = fig.add_subplot(111, projection='3d')
+ax.set_facecolor('white')
 face_cmap = vertex_colors_from_weights(v_template, faces, joint_weights, cmap=plt.cm.hot)
-render_mesh_3d(ax, v_template, faces, face_colors=face_cmap, alpha=0.95)
+render_mesh_3d(ax, v_template, faces, face_colors=face_cmap, alpha=1.0)
 setup_3d_axes(ax, v_template, elev=25, azim=-55,
               title=f'(a) Template Mesh + Weights — Joint {joint_idx} (Left Shoulder)')
 # Add colorbar
 sm = plt.cm.ScalarMappable(cmap=plt.cm.hot,
-                           norm=Normalize(vmin=joint_weights.min(), vmax=joint_weights.max()))
+                           norm=Normalize(vmin=0, vmax=joint_weights.max()))
 sm.set_array([])
-plt.colorbar(sm, ax=ax, shrink=0.6, label='Weight')
+plt.colorbar(sm, ax=ax, shrink=0.6, label='Weight', pad=0.08)
 plt.tight_layout()
-plt.savefig(os.path.join(OUTPUT_DIR, 'stage_a_template_weights.png'), dpi=150)
+plt.savefig(os.path.join(OUTPUT_DIR, 'stage_a_template_weights.png'), dpi=150,
+            bbox_inches='tight', facecolor='white')
 plt.close()
 print(f"[OK] Saved stage_a_template_weights.png")
 
 # --- (b) All-joint dominant weight distribution (optional) ---
-fig = plt.figure(figsize=(10, 8))
+fig = plt.figure(figsize=(10, 8), facecolor='white')
 ax = fig.add_subplot(111, projection='3d')
+ax.set_facecolor('white')
 dom_colors = dominant_joint_face_colors(v_template, faces, lbs_weights)
-render_mesh_3d(ax, v_template, faces, face_colors=dom_colors, alpha=1.0)
+render_mesh_3d(ax, v_template, faces, face_colors=dom_colors, alpha=1.0, shade=False)
 setup_3d_axes(ax, v_template, elev=25, azim=-55,
               title='All Joint Dominant Weight Distribution')
 plt.tight_layout()
-plt.savefig(os.path.join(OUTPUT_DIR, 'all_joint_weights.png'), dpi=150)
+plt.savefig(os.path.join(OUTPUT_DIR, 'all_joint_weights.png'), dpi=150,
+            bbox_inches='tight', facecolor='white')
 plt.close()
 print(f"[OK] Saved all_joint_weights.png")
 
@@ -313,17 +357,19 @@ v_shaped = v_template + blend_shapes(BETAS_VAL, shapedirs)
 # Regress joints from shaped vertices
 J = vertices2joints(J_regressor, v_shaped)  # [1, 24, 3]
 
-fig = plt.figure(figsize=(10, 8))
+fig = plt.figure(figsize=(10, 8), facecolor='white')
 ax = fig.add_subplot(111, projection='3d')
-render_mesh_3d(ax, v_shaped, faces, face_colors=[0.85, 0.75, 0.65], alpha=0.85)
-render_joints_3d(ax, J, color='red', s=30, label='Joints')
-render_bones_3d(ax, J, parents, color='darkred', linewidth=2)
+ax.set_facecolor('white')
+render_mesh_3d(ax, v_shaped, faces, alpha=0.95)  # shaded skin tone
+render_joints_3d(ax, J, s=45, label='Joints')
+render_bones_3d(ax, J, parents, linewidth=2.5)
 setup_3d_axes(ax, v_shaped, elev=25, azim=-55,
               title='(b) Shape Correction + Joint Regression\n'
-                    f'β = {BETAS_VAL[0,:3].tolist()}...  (taller, broader)')
+                    f'beta = {BETAS_VAL[0,:3].tolist()}...  (taller, broader)')
 ax.legend(loc='upper right', fontsize=7)
 plt.tight_layout()
-plt.savefig(os.path.join(OUTPUT_DIR, 'stage_b_shaped_joints.png'), dpi=150)
+plt.savefig(os.path.join(OUTPUT_DIR, 'stage_b_shaped_joints.png'), dpi=150,
+            bbox_inches='tight', facecolor='white')
 plt.close()
 print(f"[OK] Saved stage_b_shaped_joints.png")
 
@@ -347,20 +393,23 @@ pose_offsets = torch.matmul(pose_feature, posedirs).view(batch_size, -1, 3)
 v_posed = pose_offsets + v_shaped
 
 # Color by offset magnitude
-fig = plt.figure(figsize=(10, 8))
+fig = plt.figure(figsize=(10, 8), facecolor='white')
 ax = fig.add_subplot(111, projection='3d')
+ax.set_facecolor('white')
 offset_colors = vertex_colors_from_magnitude(v_posed, pose_offsets, faces, cmap=plt.cm.plasma)
-render_mesh_3d(ax, v_posed, faces, face_colors=offset_colors, alpha=0.95)
+render_mesh_3d(ax, v_posed, faces, face_colors=offset_colors, alpha=1.0)
 setup_3d_axes(ax, v_posed, elev=25, azim=-55,
-              title='(c) Pose Offsets B_P(θ) — Colour = ||offset||\n'
+              title='(c) Pose Offsets B_P(theta) — Color = ||offset||\n'
                     'Right arm lifted, elbow bent — corrections near shoulder/elbow')
 
+offset_max = pose_offsets.norm(dim=2).max().item()
 sm = plt.cm.ScalarMappable(cmap=plt.cm.plasma,
-                           norm=Normalize(vmin=0, vmax=pose_offsets.norm(dim=2).max().item()))
+                           norm=Normalize(vmin=0, vmax=offset_max))
 sm.set_array([])
-plt.colorbar(sm, ax=ax, shrink=0.6, label='Offset magnitude')
+plt.colorbar(sm, ax=ax, shrink=0.6, label='Offset magnitude', pad=0.08)
 plt.tight_layout()
-plt.savefig(os.path.join(OUTPUT_DIR, 'stage_c_pose_offsets.png'), dpi=150)
+plt.savefig(os.path.join(OUTPUT_DIR, 'stage_c_pose_offsets.png'), dpi=150,
+            bbox_inches='tight', facecolor='white')
 plt.close()
 print(f"[OK] Saved stage_c_pose_offsets.png")
 
@@ -384,16 +433,18 @@ v_posed_homo = torch.cat([v_posed, homogen_coord], dim=2)
 v_homo = torch.matmul(T, v_posed_homo.unsqueeze(-1))
 verts = v_homo[:, :, :3, 0]  # Final skinned vertices
 
-fig = plt.figure(figsize=(10, 8))
+fig = plt.figure(figsize=(10, 8), facecolor='white')
 ax = fig.add_subplot(111, projection='3d')
-render_mesh_3d(ax, verts, faces, face_colors=[0.75, 0.65, 0.55], alpha=0.9)
-render_joints_3d(ax, J_transformed, color='red', s=25, label='J_transformed')
-render_bones_3d(ax, J_transformed, parents, color='darkgreen', linewidth=2)
+ax.set_facecolor('white')
+render_mesh_3d(ax, verts, faces, alpha=0.95)  # shaded skin tone
+render_joints_3d(ax, J_transformed, s=45, label='J_transformed')
+render_bones_3d(ax, J_transformed, parents, linewidth=2.5)
 setup_3d_axes(ax, verts, elev=25, azim=-55,
               title='(d) Final LBS Result — Vertices skinned to skeleton')
 ax.legend(loc='upper right', fontsize=7)
 plt.tight_layout()
-plt.savefig(os.path.join(OUTPUT_DIR, 'stage_d_lbs_result.png'), dpi=150)
+plt.savefig(os.path.join(OUTPUT_DIR, 'stage_d_lbs_result.png'), dpi=150,
+            bbox_inches='tight', facecolor='white')
 plt.close()
 print(f"[OK] Saved stage_d_lbs_result.png")
 
@@ -405,42 +456,48 @@ print("=" * 60)
 print("Task 6: Comparison Grid")
 print("=" * 60)
 
-fig, axes = plt.subplots(2, 2, figsize=(14, 12), subplot_kw={'projection': '3d'})
+fig, axes = plt.subplots(2, 2, figsize=(14, 12),
+                        subplot_kw={'projection': '3d'}, facecolor='white')
 axes = axes.flatten()
 
 # (a) Template + weights (joint 13)
 ax = axes[0]
+ax.set_facecolor('white')
 fc = vertex_colors_from_weights(v_template, faces, lbs_weights[:, 13], cmap=plt.cm.hot)
-render_mesh_3d(ax, v_template, faces, face_colors=fc, alpha=0.9)
+render_mesh_3d(ax, v_template, faces, face_colors=fc, alpha=1.0)
 setup_3d_axes(ax, v_template, elev=25, azim=-55,
               title='(a) Template + Weights (Joint 13)')
 
 # (b) Shape + Joints
 ax = axes[1]
-render_mesh_3d(ax, v_shaped, faces, face_colors=[0.85, 0.75, 0.65], alpha=0.85)
-render_joints_3d(ax, J, color='red', s=20)
-render_bones_3d(ax, J, parents, color='darkred', linewidth=1.5)
+ax.set_facecolor('white')
+render_mesh_3d(ax, v_shaped, faces, alpha=0.95)  # shaded skin tone
+render_joints_3d(ax, J, s=30)
+render_bones_3d(ax, J, parents, linewidth=2)
 setup_3d_axes(ax, v_shaped, elev=25, azim=-55,
               title='(b) Shape + Joints')
 
 # (c) Pose offsets
 ax = axes[2]
+ax.set_facecolor('white')
 oc = vertex_colors_from_magnitude(v_posed, pose_offsets, faces, cmap=plt.cm.plasma)
-render_mesh_3d(ax, v_posed, faces, face_colors=oc, alpha=0.9)
+render_mesh_3d(ax, v_posed, faces, face_colors=oc, alpha=1.0)
 setup_3d_axes(ax, v_posed, elev=25, azim=-55,
               title='(c) Pose Offsets')
 
 # (d) Final LBS
 ax = axes[3]
-render_mesh_3d(ax, verts, faces, face_colors=[0.75, 0.65, 0.55], alpha=0.9)
-render_joints_3d(ax, J_transformed, color='red', s=20)
-render_bones_3d(ax, J_transformed, parents, color='darkgreen', linewidth=1.5)
+ax.set_facecolor('white')
+render_mesh_3d(ax, verts, faces, alpha=0.95)  # shaded skin tone
+render_joints_3d(ax, J_transformed, s=30)
+render_bones_3d(ax, J_transformed, parents, linewidth=2)
 setup_3d_axes(ax, verts, elev=25, azim=-55,
               title='(d) Final Skinned Mesh')
 
 plt.suptitle('LBS Pipeline — Four Stages', fontsize=14, fontweight='bold', y=1.02)
 plt.tight_layout()
-plt.savefig(os.path.join(OUTPUT_DIR, 'comparison_grid.png'), dpi=150, bbox_inches='tight')
+plt.savefig(os.path.join(OUTPUT_DIR, 'comparison_grid.png'), dpi=150,
+            bbox_inches='tight', facecolor='white')
 plt.close()
 print(f"[OK] Saved comparison_grid.png")
 

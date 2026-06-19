@@ -73,8 +73,19 @@ J_rest = vertices2joints(J_regressor, v_shaped)
 # ===========================================================================
 # Render helper
 # ===========================================================================
+def shade_colors(face_colors, face_normals, light_dir=np.array([0.4, 0.6, 0.7]),
+                 ambient=0.35, diffuse=0.65):
+    """Apply Lambertian diffuse shading to face colors."""
+    light = light_dir / np.linalg.norm(light_dir)
+    nl = np.clip(np.dot(face_normals, light), 0.0, 1.0)
+    shade = ambient + diffuse * nl
+    shaded = face_colors.copy()
+    shaded[:, :3] = shaded[:, :3] * shade[:, np.newaxis]
+    return shaded
+
+
 def render_animation_frame(vertices, joints, faces, parents, title='', elev=25, azim=-55):
-    """Render a single frame and return the image as numpy array."""
+    """Render a single frame and return the image as numpy array with shading."""
     verts_np = vertices.detach().cpu().numpy()
     if verts_np.ndim == 3:
         verts_np = verts_np[0]
@@ -84,19 +95,31 @@ def render_animation_frame(vertices, joints, faces, parents, title='', elev=25, 
         joints_np = joints_np.reshape(-1, 3)
     parents_np = parents.numpy()
 
-    fig = plt.figure(figsize=(8, 8))
+    fig = plt.figure(figsize=(8, 8), facecolor='white')
     ax = fig.add_subplot(111, projection='3d')
+    ax.set_facecolor('white')
 
-    # Mesh
+    # Mesh with diffuse shading
     tris = verts_np[faces_np]
-    mesh = Poly3DCollection(tris, alpha=0.9, linewidth=0)
-    mesh.set_facecolor([0.75, 0.65, 0.55])
+    mesh = Poly3DCollection(tris, alpha=1.0, linewidth=0)
+    # Base skin tone
+    base_color = np.array([0.92, 0.78, 0.65, 1.0])
+    face_colors = np.tile(base_color, (len(faces_np), 1))
+    # Compute face normals and apply shading
+    e1 = tris[:, 1] - tris[:, 0]
+    e2 = tris[:, 2] - tris[:, 0]
+    normals = np.cross(e1, e2)
+    length = np.linalg.norm(normals, axis=1, keepdims=True)
+    length[length < 1e-10] = 1e-10
+    normals = normals / length
+    face_colors = shade_colors(face_colors, normals)
+    mesh.set_facecolor(face_colors)
     mesh.set_edgecolor('none')
     ax.add_collection3d(mesh)
 
     # Joints
     ax.scatter(joints_np[:, 0], joints_np[:, 1], joints_np[:, 2],
-               c='red', s=20, zorder=5)
+               c='#e74c3c', s=40, zorder=10, edgecolors='#333333', linewidth=0.5)
 
     # Bones
     for j in range(len(joints_np)):
@@ -105,7 +128,7 @@ def render_animation_frame(vertices, joints, faces, parents, title='', elev=25, 
             ax.plot([joints_np[p, 0], joints_np[j, 0]],
                     [joints_np[p, 1], joints_np[j, 1]],
                     [joints_np[p, 2], joints_np[j, 2]],
-                    color='darkgreen', linewidth=2, zorder=3)
+                    color='#2c3e50', linewidth=2.5, zorder=3, solid_capstyle='round')
 
     # View setup
     mid = (verts_np.max(axis=0) + verts_np.min(axis=0)) / 2
@@ -113,7 +136,7 @@ def render_animation_frame(vertices, joints, faces, parents, title='', elev=25, 
     ax.set_xlim(mid[0] - span, mid[0] + span)
     ax.set_ylim(mid[1] - span, mid[1] + span)
     ax.set_zlim(mid[2] - span, mid[2] + span)
-    ax.set_xlabel('X'); ax.set_ylabel('Y'); ax.set_zlabel('Z')
+    ax.set_axis_off()
     ax.view_init(elev=elev, azim=azim)
     ax.set_title(title, fontsize=12)
     ax.set_box_aspect([1, 1, 1])
